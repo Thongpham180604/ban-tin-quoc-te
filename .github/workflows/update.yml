@@ -1,0 +1,135 @@
+name: Cập nhật tin
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # mỗi giờ, phút 17 (giờ UTC) để tránh giờ cao điểm
+  workflow_dispatch:
+    inputs:
+      che_do:
+        description: "Chế độ chạy"
+        type: choice
+        options: [cap-nhat, kiem-tra-nguon]
+        default: cap-nhat
+  push:
+    branches: [main]
+    paths: ["web/**", "config.yaml", "sources.yaml", "scripts/build_site.py"]
+
+permissions:
+  contents: write   # commit dữ liệu tin
+  pages: write      # đăng GitHub Pages
+  id-token: write   # bắt buộc cho deploy-pages
+  issues: write     # tự mở Issue khi lỗi liên tiếp hoặc vượt trần chi phí
+  actions: read     # đọc lịch sử lượt chạy để đếm lỗi liên tiếp
+
+concurrency:
+  group: cap-nhat-tin
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    outputs:
+      deploy: ${{ steps.flags.outputs.deploy }}
+      cost_exceeded: ${{ steps.run.outputs.cost_exceeded }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Cài thư viện
+        run: pip install -r requirements.txt
+
+      - name: Kiểm tra nguồn tin
+        if: inputs.che_do == 'kiem-tra-nguon'
+        run: python -m scripts.pipeline --kiem-tra-nguon
+
+      - name: Thu thập, dịch, tóm lược
+        id: run
+        if: github.event_name != 'push' && inputs.che_do != 'kiem-tra-nguon'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LIBRETRANSLATE_API_KEY: ${{ secrets.LIBRETRANSLATE_API_KEY }}
+        run: timeout 330 python -m scripts.pipeline
+
+      - name: Commit dữ liệu (một commit mỗi lượt, chỉ khi có bài mới)
+        if: steps.run.outputs.changed == 'true'
+        run: |
+          git config user.name "bantin-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git commit -q -m "Cập nhật tin $(date -u +%Y-%m-%dT%H:%MZ) (+${{ steps.run.outputs.new_count }} bài)"
+          for i in 1 2 3; do
+            git push && break
+            git pull --rebase -q && continue
+          done
+
+      - name: Quyết định có đăng web không
+        id: flags
+        run: |
+          if [ "${{ steps.run.outputs.changed }}" = "true" ] || [ "${{ github.event_name }}" = "push" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dựng web
+        if: steps.flags.outputs.deploy == 'true'
+        run: python -m scripts.build_site
+
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.flags.outputs.deploy == 'true'
+        with:
+          path: _site
+
+  deploy:
+    needs: update
+    if: needs.update.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
+
+  monitor:
+    needs: [update, deploy]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Mở Issue khi 3 lượt liên tiếp lỗi
+        if: needs.update.result == 'failure' || needs.deploy.result == 'failure'
+        run: |
+          prev=$(gh api "repos/$REPO/actions/workflows/update.yml/runs?status=completed&per_page=5" \
+                 --jq '[.workflow_runs[] | select(.event != "push") | .conclusion][0:2] | map(select(. == "failure")) | length')
+          echo "Hai lượt trước có $prev lượt lỗi"
+          if [ "$prev" = "2" ]; then
+            open=$(gh api "repos/$REPO/issues?state=open&labels=canh-bao-tu-dong&per_page=20" --jq '[.[] | select(.title | startswith("[Tự động] 3 lượt"))] | length')
+            if [ "$open" = "0" ]; then
+              gh api "repos/$REPO/issues" -f title="[Tự động] 3 lượt cập nhật liên tiếp bị lỗi" \
+                -f body="Lượt chạy gần nhất: ${{ github.server_url }}/$REPO/actions/runs/${{ github.run_id }}. Xem log để biết nguyên nhân (khóa API sai, nguồn lỗi, lỗi mạng…). Đóng Issue này sau khi đã xử lý." \
+                -f "labels[]=canh-bao-tu-dong"
+            fi
+          fi
+
+      - name: Mở Issue khi vượt trần chi phí
+        if: needs.update.outputs.cost_exceeded == 'true'
+        run: |
+          today=$(date -u +%Y-%m-%d)
+          open=$(gh api "repos/$REPO/issues?state=all&labels=canh-bao-tu-dong&per_page=30" --jq "[.[] | select(.title | contains(\"$today\"))] | length")
+          if [ "$open" = "0" ]; then
+            gh api "repos/$REPO/issues" -f title="[Tự động] Vượt trần chi phí AI ngày $today" \
+              -f body="Chi phí AI ước tính đã chạm trần trong config.yaml (ai.tran_chi_phi_moi_ngay_usd). Hệ thống tạm dừng dịch tới hết ngày (UTC) và tiếp tục vào ngày mai. Xem data/stats.json để biết chi tiết." \
+              -f "labels[]=canh-bao-tu-dong"
+          fi

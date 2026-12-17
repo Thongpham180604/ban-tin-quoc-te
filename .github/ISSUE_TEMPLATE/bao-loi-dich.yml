@@ -1,0 +1,12 @@
+name: Báo lỗi dịch
+description: Báo một bản tóm lược sai số liệu, sai tên, sai ý hoặc dịch chưa tự nhiên
+title: "[Lỗi dịch] "
+labels: ["bao-loi-dich"]
+body:
+  - type: textarea
+    id: chi-tiet
+    attributes:
+      label: Bài và lỗi phát hiện
+      description: Dán đường dẫn bài trên web, mô tả lỗi (câu sai, con số sai, tên sai…).
+    validations:
+      required: true

@@ -1,0 +1,8 @@
+_site/
+__pycache__/
+*.pyc
+.venv/
+venv/
+data/*.tmp
+data/feed-check.json
+.pytest_cache/

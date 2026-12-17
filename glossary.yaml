@@ -1,0 +1,51 @@
+# Bảng thuật ngữ: AI phải dịch thống nhất theo bảng này. Thêm dòng "gốc: dịch".
+thuat_ngu:
+  Federal Reserve: Cục Dự trữ Liên bang Mỹ (Fed)
+  inflation: lạm phát
+  interest rate: lãi suất
+  GDP: GDP
+  central bank: ngân hàng trung ương
+  tariff: thuế quan
+  sanctions: lệnh trừng phạt
+  ceasefire: lệnh ngừng bắn
+  White House: Nhà Trắng
+  Kremlin: Điện Kremlin
+  State Council: Quốc vụ viện
+  Ministry of Foreign Affairs: Bộ Ngoại giao
+  Prime Minister: Thủ tướng
+  parliament: quốc hội
+  Congress: Quốc hội Mỹ
+  Senate: Thượng viện
+  House of Representatives: Hạ viện
+  European Union: Liên minh châu Âu (EU)
+  United Nations: Liên Hợp Quốc
+  NATO: NATO
+  ASEAN: ASEAN
+  artificial intelligence: trí tuệ nhân tạo (AI)
+  semiconductor: chất bán dẫn
+  stock market: thị trường chứng khoán
+  bond yield: lợi suất trái phiếu
+  recession: suy thoái
+  unemployment rate: tỷ lệ thất nghiệp
+  climate change: biến đổi khí hậu
+  renewable energy: năng lượng tái tạo
+  Bank of Japan: Ngân hàng Trung ương Nhật Bản (BOJ)
+  Bank of Korea: Ngân hàng Trung ương Hàn Quốc (BOK)
+  Reserve Bank of Australia: Ngân hàng Dự trữ Úc (RBA)
+  People's Bank of China: Ngân hàng Nhân dân Trung Quốc (PBOC)
+  European Central Bank: Ngân hàng Trung ương châu Âu (ECB)
+  Bank of England: Ngân hàng Trung ương Anh (BoE)
+
+# Tên người Trung Quốc phổ biến: giữ dạng Latin, kèm âm Hán Việt trong ngoặc.
+ten_trung_quoc:
+  Xi Jinping: Tập Cận Bình
+  Li Qiang: Lý Cường
+  Wang Yi: Vương Nghị
+  Zhao Leji: Triệu Lạc Tế
+  Wang Huning: Vương Hỗ Ninh
+  Ding Xuexiang: Đinh Tiết Tường
+  Han Zheng: Hàn Chính
+  Lai Ching-te: Lại Thanh Đức
+  Mao Ning: Mao Ninh
+  Lin Jian: Lâm Kiếm
+  Guo Jiakun: Quách Gia Côn

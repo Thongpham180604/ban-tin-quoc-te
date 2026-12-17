@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-u3DFdeICqHDWja2TDWp99V3d3g4JOl3wIDkSxmG1010='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Bản Tin Quốc Tế</title>
+<meta name="description" content="Tin 9 quốc gia, tóm lược bằng tiếng Việt, tự cập nhật mỗi giờ">
+<meta name="theme-color" content="#fbf7ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11151f" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preload" href="fonts/bevietnampro-400-vietnamese.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/playfair-800-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="config.json" as="fetch" crossorigin>
+<link rel="preload" href="data/latest.json" as="fetch" crossorigin>
+<link rel="preload" href="data/manifest.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>/* Áp dụng chủ đề và cỡ chữ trước khi vẽ trang để không bị nháy màu. */
+(function () {
+  var s = {};
+  try { s = JSON.parse(localStorage.getItem("btqt:settings") || "{}") || {}; } catch (e) { s = {}; }
+  var d = document.documentElement;
+  var t = s.theme || "auto";
+  if (t === "auto") t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  d.setAttribute("data-theme", t);
+  d.setAttribute("data-size", s.size || "m");
+  d.setAttribute("data-font", s.font || "serif");
+})();</script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Bỏ qua tới nội dung</a>
+<div id="progress" class="progress" hidden></div>
+
+<header class="topbar" id="topbar">
+  <div class="topbar-inner">
+    <button class="icon-btn only-mobile" id="btn-menu" aria-label="Mở mục lục" aria-controls="sidebar" aria-expanded="false">
+      <svg class="ic"><use href="#i-menu"/></svg>
+    </button>
+    <a class="brand" href="./" id="brand" data-nav="home">
+      <span class="brand-mark" aria-hidden="true">BT</span>
+      <span class="brand-name" id="brand-name">Bản Tin Quốc Tế</span>
+    </a>
+    <form class="search" id="search-form" role="search" autocomplete="off">
+      <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="search-input" type="search" placeholder="Tìm tin, người, địa danh… (gõ không dấu được)" aria-label="Tìm kiếm" enterkeyhint="search">
+      <kbd class="only-desktop" aria-hidden="true">/</kbd>
+    </form>
+    <div class="top-actions">
+      <span class="updated only-desktop" id="updated" aria-live="polite"></span>
+      <button class="icon-btn only-mobile" id="btn-search-mobile" aria-label="Tìm kiếm"><svg class="ic"><use href="#i-search"/></svg></button>
+      <button class="icon-btn" id="btn-font" aria-label="Đổi cỡ chữ" title="Cỡ chữ"><svg class="ic"><use href="#i-text"/></svg></button>
+      <button class="icon-btn" id="btn-theme" aria-label="Đổi giao diện sáng/tối" title="Sáng/tối"><svg class="ic"><use href="#i-moon"/></svg></button>
+      <button class="icon-btn" id="btn-settings" aria-label="Cài đặt" title="Cài đặt"><svg class="ic"><use href="#i-gear"/></svg></button>
+    </div>
+  </div>
+  <div class="masthead" id="masthead">
+    <div class="rule"></div>
+    <div class="masthead-row">
+      <span id="today-line"></span>
+      <span class="masthead-motto">9 quốc gia · tóm lược tiếng Việt · cập nhật mỗi giờ</span>
+      <span class="updated only-mobile" id="updated-m"></span>
+    </div>
+    <div class="rule thin"></div>
+  </div>
+</header>
+
+<button class="new-pill" id="new-pill" hidden></button>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Mục lục">
+    <div class="sidebar-head only-mobile">
+      <strong>Mục lục</strong>
+      <button class="icon-btn" id="btn-close-menu" aria-label="Đóng mục lục"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <nav class="side-nav">
+      <a href="./" data-nav="home" class="side-link"><svg class="ic"><use href="#i-home"/></svg>Trang chủ</a>
+      <a href="?trang=da-luu" data-nav="page" class="side-link"><svg class="ic"><use href="#i-bookmark"/></svg>Đã lưu <span class="count" id="saved-count"></span></a>
+    </nav>
+    <section class="side-group">
+      <h2>Thời gian</h2>
+      <div class="chips" id="time-chips"></div>
+      <label class="date-pick">Chọn ngày <input type="date" id="date-input"></label>
+    </section>
+    <section class="side-group">
+      <h2>Quốc gia</h2>
+      <ul class="facet" id="facet-country"></ul>
+    </section>
+    <section class="side-group">
+      <h2>Thể loại</h2>
+      <ul class="facet" id="facet-category"></ul>
+    </section>
+    <section class="side-group">
+      <h2>Loại bài</h2>
+      <div class="chips" id="type-chips"></div>
+    </section>
+    <nav class="side-foot">
+      <a href="?trang=gioi-thieu" data-nav="page">Giới thiệu</a>
+      <a href="?trang=nguon" data-nav="page">Danh sách nguồn</a>
+      <a href="?trang=phuong-phap" data-nav="page">Phương pháp</a>
+      <a href="?trang=quyen-rieng-tu" data-nav="page">Quyền riêng tư</a>
+      <a href="?trang=trang-thai" data-nav="page">Trạng thái hệ thống</a>
+    </nav>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+
+  <main id="main" class="main" tabindex="-1">
+    <div class="skeleton-wrap" id="skeleton">
+      <div class="sk sk-hero"></div>
+      <div class="sk-row"><div class="sk sk-card"></div><div class="sk sk-card"></div><div class="sk sk-card"></div></div>
+      <div class="sk sk-line"></div><div class="sk sk-line"></div><div class="sk sk-line short"></div>
+    </div>
+  </main>
+</div>
+
+<footer class="site-foot" id="site-foot">
+  <div class="rule"></div>
+  <p>Bản tóm lược do AI dịch và viết lại từ các nguồn báo được ghi rõ trong từng bài; có thể có sai sót. Bản quyền nội dung gốc thuộc về các tòa soạn.</p>
+  <p>Không tài khoản · Không quảng cáo · Không theo dõi.</p>
+</footer>
+
+<dialog id="settings" class="sheet" aria-labelledby="settings-title">
+  <form method="dialog" class="sheet-inner" id="settings-form">
+    <header class="sheet-head">
+      <h2 id="settings-title">Cài đặt</h2>
+      <button class="icon-btn" value="close" aria-label="Đóng"><svg class="ic"><use href="#i-x"/></svg></button>
+    </header>
+    <fieldset>
+      <legend>Giao diện</legend>
+      <div class="seg" role="radiogroup" aria-label="Chủ đề màu">
+        <label><input type="radio" name="theme" value="auto"> Tự động</label>
+        <label><input type="radio" name="theme" value="light"> Sáng</label>
+        <label><input type="radio" name="theme" value="sepia"> Giấy cũ</label>
+        <label><input type="radio" name="theme" value="dark"> Tối</label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Cỡ chữ">
+        <label><input type="radio" name="size" value="s"> Nhỏ</label>
+        <label><input type="radio" name="size" value="m"> Vừa</label>
+        <label><input type="radio" name="size" value="l"> Lớn</label>
+        <label><input type="radio" name="size" value="xl"> Rất lớn</label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Phông chữ bài viết">
+        <label><input type="radio" name="font" value="serif"> Có chân (cổ điển)</label>
+        <label><input type="radio" name="font" value="sans"> Không chân (hiện đại)</label>
+      </div>
+      <label class="switch"><input type="checkbox" name="showLink"> Hiện đường link bài gốc ở mục "Nguồn"</label>
+      <label class="switch"><input type="checkbox" name="dimRead"> Làm mờ bài đã đọc</label>
+    </fieldset>
+    <fieldset>
+      <legend>Yêu thích (dùng để sắp xếp trang chủ)</legend>
+      <div class="fav-grid" id="fav-countries"></div>
+      <div class="fav-grid" id="fav-categories"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Đọc khi không có mạng</legend>
+      <p class="muted">Web tự lưu danh sách tin 48 giờ và các bài bạn đã mở. Bấm nút dưới để tải sẵn toàn bộ bài 48 giờ qua.</p>
+      <button type="button" class="btn" id="btn-offline">Tải sẵn tin 48 giờ</button>
+      <span class="muted" id="offline-status" aria-live="polite"></span>
+    </fieldset>
+    <fieldset>
+      <legend>Dữ liệu cá nhân (chỉ lưu trên trình duyệt này)</legend>
+      <div class="row-btns">
+        <button type="button" class="btn" id="btn-export">Xuất cài đặt (JSON)</button>
+        <label class="btn">Nhập cài đặt<input type="file" id="import-file" accept="application/json" hidden></label>
+        <button type="button" class="btn ghost" id="btn-clear-read">Xóa lịch sử đã đọc</button>
+      </div>
+    </fieldset>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<button class="to-top" id="to-top" aria-label="Lên đầu trang" hidden><svg class="ic"><use href="#i-up"/></svg></button>
+
+<svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
+  <defs>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 18 9 6l5 12M5.8 14h6.4M15 18l3-7 3 7M15.9 16h4.2"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7M5 10v10h14V10"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+    <symbol id="i-speak" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+    <!-- minh họa theo thể loại -->
+    <symbol id="c-thoi-su-chinh-tri" viewBox="0 0 48 48"><path d="M8 40h32M10 36h28M12 20h24L24 10zM14 22v12M20 22v12M28 22v12M34 22v12"/></symbol>
+    <symbol id="c-the-gioi" viewBox="0 0 48 48"><circle cx="24" cy="24" r="16"/><path d="M8 24h32M24 8c-6 5-6 27 0 32M24 8c6 5 6 27 0 32"/></symbol>
+    <symbol id="c-kinh-te-vi-mo" viewBox="0 0 48 48"><path d="M8 40V8M8 40h32M14 32l8-9 6 5 10-13M32 15h6v6"/></symbol>
+    <symbol id="c-tai-chinh" viewBox="0 0 48 48"><circle cx="24" cy="24" r="15"/><path d="M29 18c-1-2-3-3-5-3-3 0-5 2-5 4 0 6 10 3 10 9 0 2-2 4-5 4-2 0-4-1-5-3M24 12v3M24 33v3"/></symbol>
+    <symbol id="c-doanh-nghiep" viewBox="0 0 48 48"><path d="M8 40h32M12 40V14h14v26M26 22h10v18M16 19h6M16 25h6M16 31h6M30 27h2M30 33h2"/></symbol>
+    <symbol id="c-cong-nghe" viewBox="0 0 48 48"><rect x="14" y="14" width="20" height="20" rx="2"/><path d="M20 20h8v8h-8zM19 8v6M24 8v6M29 8v6M19 34v6M24 34v6M29 34v6M8 19h6M8 24h6M8 29h6M34 19h6M34 24h6M34 29h6"/></symbol>
+    <symbol id="c-khoa-hoc" viewBox="0 0 48 48"><path d="M20 8h8M21 8v12L11 37c-1 2 0 3 2 3h22c2 0 3-1 2-3L27 20V8M15 30h18"/></symbol>
+    <symbol id="c-y-te" viewBox="0 0 48 48"><path d="M24 40S8 30 8 19a8 8 0 0 1 16-3 8 8 0 0 1 16 3c0 11-16 21-16 21z"/><path d="M14 24h5l3-5 4 9 3-4h5"/></symbol>
+    <symbol id="c-giao-duc" viewBox="0 0 48 48"><path d="M4 18 24 10l20 8-20 8zM12 22v10c4 4 20 4 24 0V22M44 18v10"/></symbol>
+    <symbol id="c-moi-truong" viewBox="0 0 48 48"><path d="M10 38c0-16 10-26 28-28 0 18-10 28-26 28zM10 38l16-16"/></symbol>
+    <symbol id="c-nang-luong" viewBox="0 0 48 48"><path d="M27 6 12 27h11l-2 15 15-21H25z"/></symbol>
+    <symbol id="c-phap-luat" viewBox="0 0 48 48"><path d="M24 8v32M14 40h20M10 14h28M10 14l-5 12c0 3 10 3 10 0zM38 14l-5 12c0 3 10 3 10 0z"/></symbol>
+    <symbol id="c-xa-hoi" viewBox="0 0 48 48"><circle cx="16" cy="18" r="5"/><circle cx="32" cy="18" r="5"/><path d="M6 38c0-6 4-10 10-10s10 4 10 10M22 38c0-6 4-10 10-10s10 4 10 10"/></symbol>
+    <symbol id="c-van-hoa" viewBox="0 0 48 48"><path d="M10 10h28v14c0 9-6 15-14 15S10 33 10 24z"/><path d="M17 20h3M28 20h3M18 29c3 3 9 3 12 0"/></symbol>
+    <symbol id="c-the-thao" viewBox="0 0 48 48"><circle cx="24" cy="24" r="16"/><path d="m24 15 8 6-3 9h-10l-3-9zM24 8v7M32 21l7-3M29 30l4 7M19 30l-4 7M16 21l-7-3"/></symbol>
+    <symbol id="c-du-lich" viewBox="0 0 48 48"><path d="M6 26l36-14-8 26-10-8-6 8v-10l16-12"/></symbol>
+    <symbol id="c-doi-song" viewBox="0 0 48 48"><path d="M8 22 24 9l16 13M12 19v20h24V19M20 39V28h8v11"/></symbol>
+    <symbol id="c-binh-luan" viewBox="0 0 48 48"><path d="M8 10h32v22H22l-9 7v-7H8z"/><path d="M16 18h4l-2 7M27 18h4l-2 7"/></symbol>
+    <symbol id="c-khac" viewBox="0 0 48 48"><rect x="8" y="10" width="32" height="28" rx="2"/><path d="M14 18h20M14 24h20M14 30h12"/></symbol>
+  </defs>
+</svg>
+<noscript><p class="noscript">Web cần bật JavaScript để hiển thị tin.</p></noscript>
+</body>
+</html>

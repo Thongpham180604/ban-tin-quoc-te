@@ -1,0 +1,87 @@
+# Cấu hình chung của web. Sửa file này rồi commit, lượt chạy kế tiếp sẽ dùng giá trị mới.
+
+ten_web: "Bản Tin Quốc Tế"
+mo_ta: "Tin 9 quốc gia, tóm lược bằng tiếng Việt, tự cập nhật mỗi giờ"
+user_agent: "BanTinQuocTe/1.0 (+https://github.com/Thongpham180604/ban-tin-quoc-te; RSS reader)"
+# Repo dùng cho nút "Báo lỗi dịch" (mở GitHub Issue). Để trống để tắt nút.
+repo_bao_loi: "Thongpham180604/ban-tin-quoc-te"
+
+thu_thap:
+  so_luong_song_song: 16
+  timeout_giay: 15
+  so_lan_thu_lai: 1
+  chi_lay_bai_trong_gio: 48
+  ton_trong_robots_txt: true
+
+ai:
+  bat: true                 # false = phương án không có AI (xem README)
+  nha_cung_cap: anthropic   # khóa đặt trong GitHub Secrets: ANTHROPIC_API_KEY
+  mo_hinh_thuong: claude-haiku-5-5     # tóm lược thường (giá rẻ)
+  mo_hinh_manh: claude-sonnet-5-5      # bài dài hoặc nguồn ưu tiên cao có toàn văn
+  dung_mo_hinh_manh_khi_so_tu_goc_tren: 900
+  effort_thuong: low
+  effort_manh: medium
+  so_luong_song_song: 8
+  # Giá (USD cho 1 triệu token) để ước tính chi phí. Cập nhật nếu bảng giá đổi.
+  gia:
+    claude-haiku-5-5: {vao: 0.10, ra: 0.50}
+    claude-sonnet-5-5: {vao: 2.00, ra: 10.00}
+  # Trần
+  tran_bai_moi_gio: 36            # tổng số bài dịch mỗi lượt chạy
+  tran_bai_moi_quoc_gia_moi_gio: 6
+  tran_chi_phi_moi_ngay_usd: 1.00 # vượt trần thì dừng dịch tới hết ngày (giờ UTC) và mở Issue
+  # Độ dài tóm lược (số từ tiếng Việt) khi có toàn văn
+  do_dai_muc_tieu: 250            # ngắn 150 / vừa 250 / dài 400
+  ty_le_toi_da_so_voi_goc: 0.4    # không vượt 40% độ dài bài gốc
+  # Khi chỉ có phần mô tả (RSS): tối đa bằng hệ số này × số từ của phần mô tả
+  he_so_khi_chi_co_mo_ta: 1.3
+  # Bài sai số liệu/tên riêng sau khi thử lại: gan_nhan (đăng kèm nhãn "Cần kiểm tra") hoặc bo_qua (không đăng)
+  khi_sai_so_lieu: gan_nhan
+  # Độ tin cậy phân loại dưới ngưỡng này thì dùng thể loại gốc của feed
+  nguong_tin_cay_phan_loai: 0.5
+
+dich_may:
+  # Dùng khi ai.bat = false. Chỉ bật với dịch vụ mà điều khoản cho phép, ví dụ LibreTranslate tự cài.
+  bat: false
+  libretranslate_url: ""          # ví dụ https://libretranslate.cua-ban.vn/translate ; khóa (nếu có): secret LIBRETRANSLATE_API_KEY
+
+luu_tru:
+  so_ngay_giu_chi_tiet: 90        # bài cũ hơn chỉ giữ tiêu đề và sapo
+  so_bai_moi_file_index: 300
+
+gioi_han_thoi_gian_chay_giay: 270  # dừng nhận việc mới sau mốc này để mỗi lượt < 5 phút
+
+hien_thi:
+  hien_link_nguon_mac_dinh: true   # false = ẩn link, người đọc bật trong Cài đặt
+
+quoc_gia:
+  VN: {ten: "Việt Nam", co: "🇻🇳"}
+  US: {ten: "Mỹ", co: "🇺🇸"}
+  UK: {ten: "Anh", co: "🇬🇧"}
+  FR: {ten: "Pháp", co: "🇫🇷"}
+  RU: {ten: "Nga", co: "🇷🇺"}
+  CN: {ten: "Trung Quốc", co: "🇨🇳"}
+  JP: {ten: "Nhật Bản", co: "🇯🇵"}
+  KR: {ten: "Hàn Quốc", co: "🇰🇷"}
+  AU: {ten: "Úc", co: "🇦🇺"}
+
+# Thể loại chuẩn hóa (tên, mã, màu nhấn). Thêm/bớt tùy ý; giữ "Bình luận" cho bài ý kiến.
+the_loai:
+  - {ten: "Thời sự – Chính trị", ma: thoi-su-chinh-tri, mau: "#c0392b"}
+  - {ten: "Thế giới – Quan hệ quốc tế", ma: the-gioi, mau: "#2c6fbb"}
+  - {ten: "Kinh tế vĩ mô", ma: kinh-te-vi-mo, mau: "#1e8449"}
+  - {ten: "Tài chính – Ngân hàng – Thị trường", ma: tai-chinh, mau: "#117a65"}
+  - {ten: "Doanh nghiệp", ma: doanh-nghiep, mau: "#7d6608"}
+  - {ten: "Công nghệ – AI", ma: cong-nghe, mau: "#6c3483"}
+  - {ten: "Khoa học", ma: khoa-hoc, mau: "#1f618d"}
+  - {ten: "Y tế – Sức khỏe", ma: y-te, mau: "#b03a2e"}
+  - {ten: "Giáo dục", ma: giao-duc, mau: "#9a7d0a"}
+  - {ten: "Môi trường – Khí hậu", ma: moi-truong, mau: "#229954"}
+  - {ten: "Năng lượng", ma: nang-luong, mau: "#ca6f1e"}
+  - {ten: "Pháp luật", ma: phap-luat, mau: "#5d6d7e"}
+  - {ten: "Xã hội", ma: xa-hoi, mau: "#a04000"}
+  - {ten: "Văn hóa – Giải trí", ma: van-hoa, mau: "#af2475"}
+  - {ten: "Thể thao", ma: the-thao, mau: "#148f77"}
+  - {ten: "Du lịch", ma: du-lich, mau: "#2874a6"}
+  - {ten: "Đời sống", ma: doi-song, mau: "#935116"}
+  - {ten: "Bình luận", ma: binh-luan, mau: "#4a235a"}
