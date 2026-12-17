@@ -15,7 +15,17 @@ thu_thap:
 
 ai:
   bat: true                 # false = phương án không có AI (xem README)
-  nha_cung_cap: anthropic   # khóa đặt trong GitHub Secrets: ANTHROPIC_API_KEY
+  # gemini    = Google Gemini, gói miễn phí (khóa: secret GEMINI_API_KEY, lấy ở aistudio.google.com)
+  # anthropic = Claude API, trả phí theo lượng dùng (khóa: secret ANTHROPIC_API_KEY)
+  nha_cung_cap: gemini
+  gemini:
+    mo_hinh: gemini-flash-latest       # bí danh luôn trỏ tới bản Flash mới nhất
+    mo_hinh_manh: gemini-flash-latest
+    so_luong_song_song: 2
+    gian_cach_giay: 4.5                # giãn cách giữa 2 lượt gọi để không vượt hạn mức mỗi phút
+    tran_bai_moi_gio: 20               # gói miễn phí giới hạn số lượt mỗi ngày; 20 bài/giờ ≈ 500 lượt/ngày
+    tran_bai_moi_quoc_gia_moi_gio: 3
+  # --- Claude (khi nha_cung_cap: anthropic) ---
   mo_hinh_thuong: claude-haiku-5-5     # tóm lược thường (giá rẻ)
   mo_hinh_manh: claude-sonnet-5-5      # bài dài hoặc nguồn ưu tiên cao có toàn văn
   dung_mo_hinh_manh_khi_so_tu_goc_tren: 900

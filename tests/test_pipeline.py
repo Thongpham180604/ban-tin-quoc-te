@@ -42,6 +42,8 @@ class FakeSummarizer:
         self.cost_total = 0.0
         self.calls = 0
         self.tokens_in = self.tokens_out = 0
+        self.provider = "fake"
+        self.quota_out = False
 
     def length_limits(self, item):
         return 60, 5
@@ -70,6 +72,7 @@ def clean_data(monkeypatch):
     shutil.rmtree(DATA, ignore_errors=True)
     DATA.mkdir(parents=True)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setattr("scripts.ai.Summarizer", FakeSummarizer)
     monkeypatch.setattr(pipeline, "fetch_all", lambda *a, **k: [
         FeedResult({"ten": "x", "quoc_gia": "UK", "url": "u"}, True, list(ITEMS)),
@@ -126,11 +129,36 @@ def test_cost_cap_stops_ai(monkeypatch):
 
 def test_no_key_falls_back_without_ai(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY")
+    monkeypatch.delenv("GEMINI_API_KEY")
     run()
     latest = json.loads((DATA / "latest.json").read_text())
     assert all(c["cheDo"] == "goc" for c in latest["bai"])
     # khi có khóa trở lại, bài chưa dịch được nâng cấp
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
     run()
     latest = json.loads((DATA / "latest.json").read_text())
     assert all(c["cheDo"] == "ai" for c in latest["bai"])
+
+
+def test_quota_exhausted_defers_remaining(monkeypatch):
+    from scripts.ai import QuotaExhausted
+
+    class Limited(FakeSummarizer):
+        def summarize(self, item, feedback="", previous=None):
+            if self.calls >= 3:
+                self.quota_out = True
+                raise QuotaExhausted()
+            return super().summarize(item, feedback, previous)
+
+    monkeypatch.setattr("scripts.ai.Summarizer", Limited)
+    cfg = pipeline.load_config()
+    cfg["ai"]["gemini"]["so_luong_song_song"] = 1
+    cfg["ai"]["so_luong_song_song"] = 1
+    monkeypatch.setattr(pipeline, "load_config", lambda: cfg)
+    run()
+    first = len(json.loads((DATA / "latest.json").read_text())["bai"])
+    assert 1 <= first < len(ITEMS)
+    monkeypatch.setattr("scripts.ai.Summarizer", FakeSummarizer)
+    run()  # lượt sau dịch nốt các bài còn lại
+    assert len(json.loads((DATA / "latest.json").read_text())["bai"]) == len(ITEMS)

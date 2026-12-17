@@ -152,6 +152,8 @@ def process_ai(it: Item, summ, cfg: dict, categories: list[str], allowed: set[st
 
 def select_items(items: list[Item], cfg: dict) -> list[Item]:
     acfg = cfg["ai"]
+    if acfg.get("nha_cung_cap") == "gemini":
+        acfg = {**acfg, **(acfg.get("gemini") or {})}
     total_cap = int(acfg.get("tran_bai_moi_gio", 36))
     per_country = int(acfg.get("tran_bai_moi_quoc_gia_moi_gio", 6))
     items = sorted(items, key=lambda i: (i.uu_tien, -i.thoi_gian_goc.timestamp()))
@@ -206,8 +208,9 @@ def run(args) -> int:
     acfg = cfg["ai"]
     key_err = ""
     ai_on = bool(acfg.get("bat", True))
-    if ai_on and not os.environ.get("ANTHROPIC_API_KEY"):
-        key_err = "chưa đặt ANTHROPIC_API_KEY -> chạy chế độ không AI"
+    from .ai import key_env
+    if ai_on and not os.environ.get(key_env(cfg)):
+        key_err = f"chưa đặt {key_env(cfg)} -> chạy chế độ không AI"
         log.warning(key_err)
         ai_on = False
     cost_cap = float(acfg.get("tran_chi_phi_moi_ngay_usd", 1.0))
@@ -236,8 +239,9 @@ def run(args) -> int:
         from .ai import Summarizer
         summ = Summarizer(cfg, categories, glossary)
         chosen = select_items(fresh, cfg)
-        log.info("Dịch %d bài (trần %d/giờ)", len(chosen), acfg.get("tran_bai_moi_gio"))
-        with ThreadPoolExecutor(max_workers=int(acfg.get("so_luong_song_song", 8))) as ex:
+        log.info("Dịch %d bài bằng %s (trần %d/giờ)", len(chosen), summ.provider, acfg.get("tran_bai_moi_gio"))
+        workers = int(((acfg.get("gemini") or {}) if summ.provider == "gemini" else acfg).get("so_luong_song_song", 8))
+        with ThreadPoolExecutor(max_workers=workers) as ex:
             futs = {}
             for it in chosen:
                 futs[ex.submit(_guarded, process_ai, it, summ, cfg, categories, allowed, now_s, deadline,
@@ -255,8 +259,10 @@ def run(args) -> int:
                 else:
                     new_articles.append(art)
                     state.mark(item_keys(it), "ai", art["id"], now_s)
-        if summ.cost_total + td["chiPhiUSD"] >= cost_cap:
+        if summ.cost_total + td["chiPhiUSD"] >= cost_cap and summ.cost_total > 0:
             cost_exceeded = True
+        if summ.quota_out:
+            key_err = "hết hạn mức gói AI (miễn phí) trong lượt này; bài còn lại để lượt sau"
     elif not ai_on:
         for it in fresh:
             prev = state.lookup(item_keys(it))
@@ -322,15 +328,18 @@ def run(args) -> int:
 
 
 def _guarded(fn, it, summ, cfg, categories, allowed, now_s, deadline, cost_before, cost_cap):
-    if time.monotonic() > deadline:
+    from .ai import QuotaExhausted
+    if time.monotonic() > deadline or summ.quota_out:
         return None, {"boQua": True}
-    if cost_before + summ.cost_total >= cost_cap:
+    if cost_before + summ.cost_total >= cost_cap and cost_cap > 0 and summ.cost_total + cost_before > 0:
         return None, {"boQua": True}
     try:
         return fn(it, summ, cfg, categories, allowed, now_s)
+    except QuotaExhausted:
+        return None, {"boQua": True}
     except Exception as ex:  # noqa: BLE001
         import anthropic
-        if isinstance(ex, anthropic.AuthenticationError):
+        if isinstance(ex, (anthropic.AuthenticationError, PermissionError)):
             log.error("Khóa API không hợp lệ")
             raise
         log.exception("Lỗi xử lý bài %s", it.link)

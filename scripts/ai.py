@@ -4,9 +4,11 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 from dataclasses import dataclass
 
 import anthropic
+import requests
 
 from .fetch import Item
 from .utils import log
@@ -92,10 +94,26 @@ class AIResult:
     refusal: bool = False
 
 
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+
+def gemini_schema(schema: dict) -> dict:
+    """Gemini nhận một tập con của OpenAPI schema: bỏ additionalProperties."""
+    if isinstance(schema, dict):
+        return {k: gemini_schema(v) for k, v in schema.items() if k != "additionalProperties"}
+    if isinstance(schema, list):
+        return [gemini_schema(x) for x in schema]
+    return schema
+
+
+class QuotaExhausted(Exception):
+    """Hết hạn mức (gói miễn phí) — dừng gọi AI trong lượt này."""
+
+
 class Summarizer:
     def __init__(self, cfg: dict, categories: list[str], glossary: dict):
         self.cfg = cfg["ai"]
-        self.client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"), max_retries=2, timeout=90)
+        self.provider = self.cfg.get("nha_cung_cap", "anthropic")
         self.schema = build_schema(categories)
         self.system = build_system_prompt(categories, glossary)
         self._lock = threading.Lock()
@@ -103,9 +121,23 @@ class Summarizer:
         self.calls = 0
         self.tokens_in = 0
         self.tokens_out = 0
+        self.quota_out = False
+        self._last_call = 0.0
+        if self.provider == "gemini":
+            self.gcfg = self.cfg.get("gemini") or {}
+            self.session = requests.Session()
+            self.session.headers.update({"x-goog-api-key": os.environ.get("GEMINI_API_KEY", ""),
+                                         "Content-Type": "application/json"})
+        else:
+            self.client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"), max_retries=2, timeout=90)
 
     def pick_model(self, item: Item) -> tuple[str, str]:
         c = self.cfg
+        if self.provider == "gemini":
+            g = c.get("gemini") or {}
+            if item.toan_van and item.so_tu_goc >= c.get("dung_mo_hinh_manh_khi_so_tu_goc_tren", 900):
+                return g.get("mo_hinh_manh", g.get("mo_hinh", "gemini-flash-latest")), ""
+            return g.get("mo_hinh", "gemini-flash-latest"), ""
         if item.toan_van and item.so_tu_goc >= c.get("dung_mo_hinh_manh_khi_so_tu_goc_tren", 900):
             return c["mo_hinh_manh"], c.get("effort_manh", "medium")
         return c["mo_hinh_thuong"], c.get("effort_thuong", "low")
@@ -121,14 +153,20 @@ class Summarizer:
         mx = min(int(c.get("do_dai_muc_tieu", 250)), int(n * c.get("ty_le_toi_da_so_voi_goc", 0.4)))
         return max(80, mx), 40
 
-    def _price(self, model: str, usage) -> float:
-        p = (self.cfg.get("gia") or {}).get(model, {"vao": 2.0, "ra": 10.0})
-        tin = (usage.input_tokens or 0) + (getattr(usage, "cache_creation_input_tokens", 0) or 0) * 1.25 \
-            + (getattr(usage, "cache_read_input_tokens", 0) or 0) * 0.1
-        return tin * p["vao"] / 1e6 + (usage.output_tokens or 0) * p["ra"] / 1e6
+    def _price(self, model: str, tin: float, tout: float) -> float:
+        p = (self.cfg.get("gia") or {}).get(model, {"vao": 0.0, "ra": 0.0} if self.provider == "gemini" else {"vao": 2.0, "ra": 10.0})
+        return tin * p["vao"] / 1e6 + tout * p["ra"] / 1e6
 
-    def summarize(self, item: Item, feedback: str = "", previous: dict | None = None) -> AIResult:
-        model, effort = self.pick_model(item)
+    def _account(self, model: str, tin: float, tout: float, raw_in: int, raw_out: int) -> float:
+        cost = self._price(model, tin, tout)
+        with self._lock:
+            self.cost_total += cost
+            self.calls += 1
+            self.tokens_in += raw_in
+            self.tokens_out += raw_out
+        return cost
+
+    def build_messages(self, item: Item, feedback: str, previous: dict | None) -> list[dict]:
         mx, _ = self.length_limits(item)
         kind = ("Chỉ có PHẦN MÔ TẢ ngắn của bài (không có toàn văn). Chỉ tóm lược đúng phần này, không mở rộng."
                 if item.chi_co_mo_ta else "Toàn văn bài báo (được phép dùng theo điều khoản của nguồn).")
@@ -146,6 +184,19 @@ class Summarizer:
                 {"role": "user", "content": "Bản trên chưa đạt kiểm tra tự động:\n" + feedback +
                  "\nHãy viết lại toàn bộ JSON, sửa đúng các lỗi này, chỉ dùng thông tin có trong văn bản gốc."},
             ]
+        return messages
+
+    def summarize(self, item: Item, feedback: str = "", previous: dict | None = None) -> AIResult:
+        if self.quota_out:
+            raise QuotaExhausted()
+        messages = self.build_messages(item, feedback, previous)
+        if self.provider == "gemini":
+            return self._gemini(item, messages)
+        return self._anthropic(item, messages)
+
+    # ------------------------------------------------------------ Claude
+    def _anthropic(self, item: Item, messages: list[dict]) -> AIResult:
+        model, effort = self.pick_model(item)
         try:
             resp = self.client.messages.create(
                 model=model,
@@ -154,36 +205,86 @@ class Summarizer:
                 messages=messages,
                 output_config={"effort": effort, "format": {"type": "json_schema", "schema": self.schema}},
             )
-        except anthropic.AuthenticationError as ex:
+        except anthropic.AuthenticationError:
             raise  # khóa sai: dừng cả lượt, workflow sẽ báo lỗi
+        except anthropic.RateLimitError as ex:
+            return AIResult(None, model, 0.0, f"API 429: {str(ex)[:120]}")
         except anthropic.APIStatusError as ex:
+            if ex.status_code in (402,) or "credit balance" in str(ex).lower():
+                self.quota_out = True
             return AIResult(None, model, 0.0, f"API {ex.status_code}: {str(ex)[:160]}")
         except anthropic.APIConnectionError as ex:
             return AIResult(None, model, 0.0, f"kết nối API lỗi: {type(ex).__name__}")
-
-        cost = self._price(model, resp.usage)
-        with self._lock:
-            self.cost_total += cost
-            self.calls += 1
-            self.tokens_in += resp.usage.input_tokens or 0
-            self.tokens_out += resp.usage.output_tokens or 0
+        u = resp.usage
+        tin = (u.input_tokens or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0) * 1.25 \
+            + (getattr(u, "cache_read_input_tokens", 0) or 0) * 0.1
+        cost = self._account(model, tin, u.output_tokens or 0, u.input_tokens or 0, u.output_tokens or 0)
         if resp.stop_reason == "refusal":
             return AIResult(None, model, cost, "mô hình từ chối xử lý", refusal=True)
         if resp.stop_reason == "max_tokens":
             return AIResult(None, model, cost, "vượt max_tokens")
         text = next((b.text for b in resp.content if b.type == "text"), "")
         try:
-            data = json.loads(text)
+            return AIResult(json.loads(text), model, cost)
         except json.JSONDecodeError:
             return AIResult(None, model, cost, "JSON không hợp lệ")
-        return AIResult(data, model, cost)
+
+    # ------------------------------------------------------------ Gemini (Google AI Studio)
+    def _gemini(self, item: Item, messages: list[dict]) -> AIResult:
+        model, _ = self.pick_model(item)
+        gap = float(self.gcfg.get("gian_cach_giay", 4.5))
+        body = {
+            "systemInstruction": {"parts": [{"text": self.system}]},
+            "contents": [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+                         for m in messages],
+            "generationConfig": {"responseMimeType": "application/json",
+                                 "responseSchema": gemini_schema(self.schema),
+                                 "temperature": 0.2, "maxOutputTokens": 8000},
+        }
+        for attempt in range(3):
+            with self._lock:  # giãn cách để không vượt hạn mức số lượt mỗi phút của gói miễn phí
+                wait = self._last_call + gap - time.monotonic()
+                if wait > 0:
+                    time.sleep(wait)
+                self._last_call = time.monotonic()
+            try:
+                r = self.session.post(GEMINI_URL.format(model=model), json=body, timeout=90)
+            except requests.RequestException as ex:
+                return AIResult(None, model, 0.0, f"kết nối API lỗi: {type(ex).__name__}")
+            if r.status_code in (401, 403):
+                raise PermissionError(f"Khóa GEMINI_API_KEY không hợp lệ (HTTP {r.status_code})")
+            if r.status_code == 429:
+                msg = r.text[:400]
+                if "PerDay" in msg or "per day" in msg.lower() or attempt == 2:
+                    self.quota_out = True
+                    log.warning("Gemini: hết hạn mức (%s)", "ngày" if "PerDay" in msg else "phút")
+                    raise QuotaExhausted()
+                time.sleep(20 * (attempt + 1))
+                continue
+            if r.status_code >= 500:
+                time.sleep(5)
+                continue
+            if r.status_code != 200:
+                return AIResult(None, model, 0.0, f"API {r.status_code}: {r.text[:160]}")
+            data = r.json()
+            u = data.get("usageMetadata") or {}
+            tin, tout = u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0) + u.get("thoughtsTokenCount", 0)
+            cost = self._account(model, tin, tout, tin, tout)
+            cands = data.get("candidates") or []
+            if not cands:
+                return AIResult(None, model, cost, "mô hình từ chối xử lý", refusal=True)
+            c = cands[0]
+            if c.get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION"):
+                return AIResult(None, model, cost, f"mô hình từ chối ({c.get('finishReason')})", refusal=True)
+            if c.get("finishReason") == "MAX_TOKENS":
+                return AIResult(None, model, cost, "vượt max_tokens")
+            text = "".join(p.get("text", "") for p in (c.get("content") or {}).get("parts", []) if not p.get("thought"))
+            try:
+                return AIResult(json.loads(text), model, cost)
+            except json.JSONDecodeError:
+                return AIResult(None, model, cost, "JSON không hợp lệ")
+        return AIResult(None, model, 0.0, "API lỗi sau nhiều lần thử")
 
 
-def check_key() -> str:
-    """Trả về chuỗi lỗi nếu không có khóa API."""
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        return "chưa đặt ANTHROPIC_API_KEY"
-    return ""
-
-
-log.debug("ai module loaded")
+def key_env(cfg: dict) -> str:
+    return "GEMINI_API_KEY" if cfg["ai"].get("nha_cung_cap") == "gemini" else "ANTHROPIC_API_KEY"
