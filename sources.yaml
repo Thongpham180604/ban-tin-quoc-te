@@ -58,12 +58,16 @@ nguon:
   # ---------------- Trung Quốc ----------------
   - {ten: CGTN, quoc_gia: CN, ngon_ngu: en, loai_nguon: nha_nuoc, uu_tien: 1,
      url: "https://www.cgtn.com/subscribe/rss/section/world.xml", the_loai_goc: "Thế giới – Quan hệ quốc tế"}
-  - {ten: China Daily, quoc_gia: CN, ngon_ngu: en, loai_nguon: nha_nuoc, uu_tien: 1,
-     url: "https://www.chinadaily.com.cn/rss/china_rss.xml", the_loai_goc: "Thời sự – Chính trị"}
+  # China Daily: feed https://www.chinadaily.com.cn/rss/china_rss.xml trả HTTP 404 (kiểm tra 17/12/2026)
+  - {ten: China Daily, quoc_gia: CN, ngon_ngu: en, loai_nguon: nha_nuoc, uu_tien: 2, bat: false,
+     url: "http://www.chinadaily.com.cn/rss/world_rss.xml", the_loai_goc: "Thế giới – Quan hệ quốc tế"}
+  - {ten: Global Times, quoc_gia: CN, ngon_ngu: en, loai_nguon: nha_nuoc, uu_tien: 2, bat: false,
+     url: "https://www.globaltimes.cn/rss/outbrain.xml", the_loai_goc: "Thời sự – Chính trị"}
   - {ten: South China Morning Post, quoc_gia: CN, ngon_ngu: en, loai_nguon: tu_nhan, uu_tien: 2,
      url: "https://www.scmp.com/rss/4/feed", the_loai_goc: "Thời sự – Chính trị"}
+  # Tân Hoa Xã: feed cũ xinhuanet.com ngừng cập nhật từ 2018
   - {ten: Tân Hoa Xã (Xinhua), quoc_gia: CN, ngon_ngu: en, loai_nguon: nha_nuoc, uu_tien: 3, bat: false,
-     url: "http://www.xinhuanet.com/english/rss/worldrss.xml", the_loai_goc: "Thế giới – Quan hệ quốc tế"}
+     url: "https://english.news.cn/rss/worldrss.xml", the_loai_goc: "Thế giới – Quan hệ quốc tế"}
 
   # ---------------- Nhật Bản ----------------
   - {ten: NHK, quoc_gia: JP, ngon_ngu: ja, loai_nguon: cong_cong, uu_tien: 1,
@@ -71,22 +75,28 @@ nguon:
   - {ten: The Japan Times, quoc_gia: JP, ngon_ngu: en, loai_nguon: tu_nhan, uu_tien: 1,
      url: "https://www.japantimes.co.jp/feed/", the_loai_goc: "Thời sự – Chính trị"}
   - {ten: Kyodo News, quoc_gia: JP, ngon_ngu: en, loai_nguon: tu_nhan, uu_tien: 2, bat: false,
-     url: "https://english.kyodonews.net/rss/all.xml", the_loai_goc: "Thời sự – Chính trị"}
+     url: "https://english.kyodonews.net/rss/news.xml", the_loai_goc: "Thời sự – Chính trị"}
+  - {ten: NHK World, quoc_gia: JP, ngon_ngu: en, loai_nguon: cong_cong, uu_tien: 2, bat: false,
+     url: "https://www3.nhk.or.jp/nhkworld/en/news/rss.xml", the_loai_goc: "Thời sự – Chính trị"}
 
   # ---------------- Hàn Quốc ----------------
   - {ten: Yonhap, quoc_gia: KR, ngon_ngu: en, loai_nguon: cong_cong, uu_tien: 1,
      url: "https://en.yna.co.kr/RSS/news.xml", the_loai_goc: "Thời sự – Chính trị"}
   - {ten: The Korea Times, quoc_gia: KR, ngon_ngu: en, loai_nguon: tu_nhan, uu_tien: 2,
      url: "https://www.koreatimes.co.kr/www/rss/nation.xml", the_loai_goc: "Thời sự – Chính trị"}
+  # KBS World: robots.txt không cho phép đọc feed -> không dùng
   - {ten: KBS World, quoc_gia: KR, ngon_ngu: en, loai_nguon: cong_cong, uu_tien: 2, bat: false,
      url: "http://world.kbs.co.kr/rss/rss_news.htm?lang=e", the_loai_goc: "Thời sự – Chính trị"}
   - {ten: The Korea Herald, quoc_gia: KR, ngon_ngu: en, loai_nguon: tu_nhan, uu_tien: 3, bat: false,
-     url: "https://www.koreaherald.com/common/rss_xml.php?ct=102", the_loai_goc: "Thời sự – Chính trị"}
+     url: "https://www.koreaherald.com/rss/newsAll", the_loai_goc: "Thời sự – Chính trị"}
+  - {ten: The Hankyoreh, quoc_gia: KR, ngon_ngu: en, loai_nguon: tu_nhan, uu_tien: 3, bat: false,
+     url: "https://english.hani.co.kr/rss/", the_loai_goc: "Thời sự – Chính trị"}
 
   # ---------------- Úc ----------------
   - {ten: ABC News (Australia), quoc_gia: AU, ngon_ngu: en, loai_nguon: cong_cong, uu_tien: 1,
      url: "https://www.abc.net.au/news/feed/51120/rss.xml", the_loai_goc: "Thời sự – Chính trị"}
-  - {ten: SBS News, quoc_gia: AU, ngon_ngu: en, loai_nguon: cong_cong, uu_tien: 2,
-     url: "https://www.sbs.com.au/news/feed", the_loai_goc: "Thời sự – Chính trị"}
-  - {ten: The Guardian Australia, quoc_gia: AU, ngon_ngu: en, loai_nguon: tu_nhan, uu_tien: 3, bat: false,
+  # SBS: feed /news/feed ngừng cập nhật từ 26/08/2026
+  - {ten: SBS News, quoc_gia: AU, ngon_ngu: en, loai_nguon: cong_cong, uu_tien: 3, bat: false,
+     url: "https://www.sbs.com.au/news/topic/latest/feed", the_loai_goc: "Thời sự – Chính trị"}
+  - {ten: The Guardian Australia, quoc_gia: AU, ngon_ngu: en, loai_nguon: tu_nhan, uu_tien: 2,
      url: "https://www.theguardian.com/australia-news/rss", the_loai_goc: "Thời sự – Chính trị"}
